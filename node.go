@@ -2,6 +2,7 @@ package protobufquery
 
 import (
 	"bytes"
+	"sort"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
@@ -165,6 +166,23 @@ func visit(parent *Node, msg protoreflect.Message, level int, opts Options) {
 			}
 		}
 		// For proto2 or when PopulateDefaults is false, skip unset fields (existing behavior)
+	}
+
+	// Extension fields are not part of the message descriptor's field list,
+	// so collect the populated ones separately. Sort them by field number to
+	// get a deterministic order as the iteration order of Range is undefined.
+	var extensions []protoreflect.FieldDescriptor
+	msg.Range(func(field protoreflect.FieldDescriptor, _ protoreflect.Value) bool {
+		if field.IsExtension() {
+			extensions = append(extensions, field)
+		}
+		return true
+	})
+	sort.Slice(extensions, func(i, j int) bool {
+		return extensions[i].Number() < extensions[j].Number()
+	})
+	for _, field := range extensions {
+		traverse(parent, field, msg.Get(field), level, opts)
 	}
 }
 
